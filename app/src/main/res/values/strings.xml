@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">StrideCast</string>
+    <string name="media_listener_label">StrideCast Now Playing Bridge</string>
+</resources>
