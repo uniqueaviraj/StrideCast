@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     HudScreen(
                         state = uiState,
                         isMirrorModeOnPhone = true,
-                        onExitMirrorMode = { setMirrorFullscreen(false) },
+                        onExitMirrorMode = { updateMirrorFullscreen(false) },
                         onToggleTimer = viewModel::toggleTimer,
                         onResetTimer = viewModel::resetTimer,
                         onSelectPresetMinutes = viewModel::selectPresetMinutes,
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                         onEnterMirrorMode = {
                             dismissPresentation()
                             viewModel.setDisplayMode(DisplayMode.MIRROR)
-                            setMirrorFullscreen(true)
+                            updateMirrorFullscreen(true)
                         },
                         onToggleTimer = viewModel::toggleTimer,
                         onResetTimer = viewModel::resetTimer,
@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
             viewModel.updateCastState(displayName = external?.name, isPresenting = false)
         } else {
             val external = findPresentationDisplay() ?: return
-            setMirrorFullscreen(false)
+            updateMirrorFullscreen(false)
             showPresentationOn(external)
         }
     }
@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
         presentation = null
     }
 
-    private fun setMirrorFullscreen(enabled: Boolean) {
+    private fun updateMirrorFullscreen(enabled: Boolean) {
         isMirrorFullscreen = enabled
         applyImmersiveMode(enabled)
     }
