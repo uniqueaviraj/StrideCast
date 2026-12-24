@@ -330,7 +330,20 @@ class HudViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore.update { it.copy(pixelShiftEnabled = enabled) }
     }
 
+    fun setFocusModeEnabled(enabled: Boolean) {
+        settingsStore.update { it.copy(focusModeEnabled = enabled) }
+    }
+
+    fun setOverscanMarginDp(marginDp: Int) {
+        settingsStore.update { it.copy(overscanMarginDp = marginDp.coerceIn(0, 48)) }
+    }
+
+    fun setDimmerPercent(percent: Int) {
+        settingsStore.update { it.copy(dimmerPercent = percent.coerceIn(0, 70)) }
+    }
+
     fun playPauseMedia() = MediaListenerService.playPause()
+    fun seekMediaTo(positionMs: Long) = MediaListenerService.seekTo(positionMs)
     fun skipNextMedia() = MediaListenerService.skipNext()
     fun skipPreviousMedia() = MediaListenerService.skipPrevious()
     fun refreshMediaSession() = MediaListenerService.requestRefresh()
