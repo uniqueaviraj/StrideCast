@@ -16,6 +16,7 @@ import com.stridecast.app.model.MediaUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 
 class MediaListenerService : NotificationListenerService() {
 
@@ -123,11 +124,13 @@ class MediaListenerService : NotificationListenerService() {
 
         val hasSession = title.isNotBlank() || artist.isNotBlank() || playback != null
         val accent = extractAccentColor(bitmap)
+        val sourceApp = formatSourceApp(controller.packageName)
 
         _mediaState.value = MediaUiState(
             hasActiveSession = hasSession,
             title = title.ifBlank { "Unknown Track" },
             artist = artist.ifBlank { "Unknown Artist" },
+            sourceApp = sourceApp,
             durationMs = duration,
             positionMs = position,
             lastPositionMs = position,
@@ -138,6 +141,23 @@ class MediaListenerService : NotificationListenerService() {
             artUri = artUri,
             ambientColor = accent
         )
+    }
+
+    private fun formatSourceApp(pkg: String?): String {
+        if (pkg.isNullOrBlank()) return ""
+        return when {
+            pkg.contains("spotify", ignoreCase = true) -> "SPOTIFY"
+            pkg.contains("youtube.music", ignoreCase = true) -> "YT MUSIC"
+            pkg.contains("youtube", ignoreCase = true) -> "YOUTUBE"
+            pkg.contains("apple.android.music", ignoreCase = true) -> "APPLE MUSIC"
+            pkg.contains("amazon.mp3", ignoreCase = true) -> "AMAZON MUSIC"
+            pkg.contains("gaana", ignoreCase = true) -> "GAANA"
+            pkg.contains("jiosaavn", ignoreCase = true) || pkg.contains("saavn", ignoreCase = true) -> "JIOSAAVN"
+            pkg.contains("soundcloud", ignoreCase = true) -> "SOUNDCLOUD"
+            else -> pkg.substringAfterLast(".").replaceFirstChar { it.titlecase(Locale.getDefault()) }
+                .uppercase(Locale.getDefault())
+                .take(12)
+        }
     }
 
     companion object {
@@ -176,6 +196,17 @@ class MediaListenerService : NotificationListenerService() {
             } else {
                 controller.transportControls.play()
             }
+        }
+
+        fun seekTo(positionMs: Long) {
+            val safe = positionMs.coerceAtLeast(0L)
+            activeController?.transportControls?.seekTo(safe)
+            val now = SystemClock.elapsedRealtime()
+            _mediaState.value = _mediaState.value.copy(
+                positionMs = safe,
+                lastPositionMs = safe,
+                lastPositionUpdateElapsedMs = now
+            )
         }
 
         fun skipNext() {
