@@ -114,7 +114,13 @@ class MainActivity : ComponentActivity() {
                         onSelectStopwatch = viewModel::selectStopwatchMode,
                         onPlayPause = viewModel::playPauseMedia,
                         onSkipNext = viewModel::skipNextMedia,
-                        onSkipPrevious = viewModel::skipPreviousMedia
+                        onSkipPrevious = viewModel::skipPreviousMedia,
+                        onSeekTo = viewModel::seekMediaTo,
+                        onRefreshWeather = viewModel::refreshWeatherNow,
+                        onToggleFocusMode = {
+                            viewModel.setFocusModeEnabled(!uiState.settings.focusModeEnabled)
+                        },
+                        onLaunchMediaApp = ::launchMediaApp
                     )
                 } else {
                     PhoneControllerScreen(
@@ -152,7 +158,10 @@ class MainActivity : ComponentActivity() {
                                 syncExternalDisplays(autoPresent = true)
                             }
                         },
-                        onSetPixelShift = viewModel::setPixelShiftEnabled
+                        onSetPixelShift = viewModel::setPixelShiftEnabled,
+                        onSetFocusMode = viewModel::setFocusModeEnabled,
+                        onSetOverscanMargin = viewModel::setOverscanMarginDp,
+                        onSetDimmerPercent = viewModel::setDimmerPercent
                     )
                 }
             }
@@ -281,6 +290,14 @@ class MainActivity : ComponentActivity() {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun launchMediaApp(packageName: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(launchIntent) }
         }
     }
 
