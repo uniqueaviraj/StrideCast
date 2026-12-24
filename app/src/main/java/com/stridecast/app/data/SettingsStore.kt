@@ -27,7 +27,10 @@ class SettingsStore(context: Context) {
                 ?.takeIf { it.isNotBlank() } ?: "Bhopal, India",
             useAutoLocation = prefs.getBoolean(KEY_USE_AUTO_LOCATION, true),
             displayMode = displayMode,
-            pixelShiftEnabled = prefs.getBoolean(KEY_PIXEL_SHIFT, true)
+            pixelShiftEnabled = prefs.getBoolean(KEY_PIXEL_SHIFT, true),
+            focusModeEnabled = prefs.getBoolean(KEY_FOCUS_MODE, false),
+            overscanMarginDp = prefs.getInt(KEY_OVERSCAN_DP, 0).coerceIn(0, 48),
+            dimmerPercent = prefs.getInt(KEY_DIMMER_PCT, 0).coerceIn(0, 70)
         )
     }
 
@@ -43,6 +46,9 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_USE_AUTO_LOCATION, updated.useAutoLocation)
             .putString(KEY_DISPLAY_MODE, updated.displayMode.name)
             .putBoolean(KEY_PIXEL_SHIFT, updated.pixelShiftEnabled)
+            .putBoolean(KEY_FOCUS_MODE, updated.focusModeEnabled)
+            .putInt(KEY_OVERSCAN_DP, updated.overscanMarginDp.coerceIn(0, 48))
+            .putInt(KEY_DIMMER_PCT, updated.dimmerPercent.coerceIn(0, 70))
             .apply()
     }
 
@@ -55,5 +61,8 @@ class SettingsStore(context: Context) {
         const val KEY_USE_AUTO_LOCATION = "use_auto_location"
         const val KEY_DISPLAY_MODE = "display_mode"
         const val KEY_PIXEL_SHIFT = "pixel_shift"
+        const val KEY_FOCUS_MODE = "focus_mode"
+        const val KEY_OVERSCAN_DP = "overscan_dp"
+        const val KEY_DIMMER_PCT = "dimmer_pct"
     }
 }
