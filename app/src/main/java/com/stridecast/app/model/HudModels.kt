@@ -20,11 +20,19 @@ enum class WeatherCondition {
     STORM
 }
 
+data class HourlyForecastItem(
+    val timeLabel: String,
+    val temperatureC: Int,
+    val condition: WeatherCondition
+)
+
 data class WeatherState(
     val cityName: String = "Bhopal, India",
     val temperatureC: Int? = null,
+    val feelsLikeC: Int? = null,
     val conditionLabel: String = "Updating...",
     val condition: WeatherCondition = WeatherCondition.CLEAR_NIGHT,
+    val hourly: List<HourlyForecastItem> = emptyList(),
     val isLoading: Boolean = true,
     val error: String? = null
 )
@@ -56,6 +64,7 @@ data class MediaUiState(
     val hasActiveSession: Boolean = false,
     val title: String = "",
     val artist: String = "",
+    val sourceApp: String = "",
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val lastPositionMs: Long = 0L,
@@ -86,7 +95,10 @@ data class HudSettings(
     val weatherCityOverride: String = "Bhopal, India",
     val useAutoLocation: Boolean = true,
     val displayMode: DisplayMode = DisplayMode.PRESENTATION,
-    val pixelShiftEnabled: Boolean = true
+    val pixelShiftEnabled: Boolean = true,
+    val focusModeEnabled: Boolean = false,
+    val overscanMarginDp: Int = 0,
+    val dimmerPercent: Int = 0
 )
 
 data class HudUiState(
