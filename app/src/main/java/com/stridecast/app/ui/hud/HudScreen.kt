@@ -1,6 +1,7 @@
 package com.stridecast.app.ui.hud
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -61,6 +62,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
@@ -70,19 +73,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +109,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.stridecast.app.model.HourlyForecastItem
 import com.stridecast.app.model.HudUiState
 import com.stridecast.app.model.MediaUiState
 import com.stridecast.app.model.TimerState
@@ -129,9 +137,17 @@ fun HudScreen(
     onSelectStopwatch: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit = {},
+    onRefreshWeather: () -> Unit = {},
+    onToggleFocusMode: () -> Unit = {},
+    onLaunchMediaApp: (String) -> Unit = {}
 ) {
     var showCustomTimerDialog by remember { mutableStateOf(false) }
+
+    val focusMode = state.settings.focusModeEnabled
+    val overscan = state.settings.overscanMarginDp.coerceIn(0, 48).dp
+    val dimmerAlpha = (state.settings.dimmerPercent.coerceIn(0, 70) / 100f)
 
     val ambientTint by animateColorAsState(
         targetValue = if (state.media.hasActiveSession) state.media.ambientColor else AccentCyan,
@@ -179,6 +195,7 @@ fun HudScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .displayCutoutPadding()
+                .padding(overscan)
                 .offset(x = shiftX, y = shiftY)
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -186,7 +203,8 @@ fun HudScreen(
             HudTopBar(
                 state = state,
                 isMirrorModeOnPhone = isMirrorModeOnPhone,
-                onExitMirrorMode = onExitMirrorMode
+                onExitMirrorMode = onExitMirrorMode,
+                onToggleFocusMode = onToggleFocusMode
             )
 
             Row(
@@ -205,39 +223,53 @@ fun HudScreen(
                         state = state,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(0.56f)
+                            .weight(0.52f)
                     )
                     WeatherCard(
                         weather = state.weather,
+                        onRefresh = onRefreshWeather,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(0.44f)
+                            .weight(0.48f)
                     )
                 }
 
                 WorkoutTimerCard(
                     timer = state.timer,
+                    focusMode = focusMode,
                     onToggleTimer = onToggleTimer,
                     onResetTimer = onResetTimer,
                     onSelectPresetMinutes = onSelectPresetMinutes,
                     onSelectStopwatch = onSelectStopwatch,
                     onOpenCustomTimer = { showCustomTimerDialog = true },
                     modifier = Modifier
-                        .weight(0.35f)
+                        .weight(0.34f)
                         .fillMaxHeight()
                 )
 
                 NowPlayingCard(
                     media = state.media,
                     accentColor = ambientTint,
+                    focusMode = focusMode,
                     onPlayPause = onPlayPause,
                     onSkipNext = onSkipNext,
                     onSkipPrevious = onSkipPrevious,
+                    onSeekTo = onSeekTo,
+                    onLaunchMediaApp = onLaunchMediaApp,
                     modifier = Modifier
-                        .weight(0.35f)
+                        .weight(0.36f)
                         .fillMaxHeight()
                 )
             }
+        }
+
+        // Soft night-workout dimmer overlay
+        if (dimmerAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = dimmerAlpha))
+            )
         }
     }
 
@@ -257,7 +289,8 @@ fun HudScreen(
 private fun HudTopBar(
     state: HudUiState,
     isMirrorModeOnPhone: Boolean,
-    onExitMirrorMode: () -> Unit
+    onExitMirrorMode: () -> Unit,
+    onToggleFocusMode: () -> Unit
 ) {
     val dateFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault())
     val dateText = state.now.format(dateFormatter).uppercase(Locale.getDefault())
@@ -268,6 +301,7 @@ private fun HudTopBar(
         else -> "MIRACAST READY"
     }
     val isActivelyCasting = state.cast.isPresentingOnExternal || isMirrorModeOnPhone
+    val focusMode = state.settings.focusModeEnabled
 
     Row(
         modifier = Modifier
@@ -334,7 +368,7 @@ private fun HudTopBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = dateText,
@@ -376,6 +410,18 @@ private fun HudTopBar(
                 tint = if (state.device.isWifiConnected) AccentSky else TextSecondary,
                 modifier = Modifier.size(17.dp)
             )
+
+            IconButton(
+                onClick = onToggleFocusMode,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = if (focusMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (focusMode) "Exit Focus Mode" else "Enter Focus Mode",
+                    tint = if (focusMode) AccentCyan else TextSecondary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
 
             if (isMirrorModeOnPhone) {
                 IconButton(
@@ -430,14 +476,14 @@ private fun ClockCard(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             val h = maxHeight.value
             val w = maxWidth.value
-            val timeFont = minOf(h * 0.42f, w * 0.25f).coerceIn(34f, 84f).sp
-            val colonFont = minOf(h * 0.38f, w * 0.22f).coerceIn(30f, 76f).sp
-            val secFont = (h * 0.16f).coerceIn(15f, 30f).sp
+            val timeFont = minOf(h * 0.44f, w * 0.25f).coerceIn(32f, 84f).sp
+            val colonFont = minOf(h * 0.40f, w * 0.22f).coerceIn(28f, 76f).sp
+            val secFont = (h * 0.165f).coerceIn(14f, 30f).sp
             val badgeFont = (h * 0.095f).coerceIn(10f, 15f).sp
 
             Column(
@@ -551,12 +597,8 @@ private fun RollingNumberText(
     }
 }
 
-@Composable
-private fun WeatherCard(
-    weather: WeatherState,
-    modifier: Modifier = Modifier
-) {
-    val weatherIcon = when (weather.condition) {
+private fun weatherIconFor(condition: WeatherCondition): ImageVector {
+    return when (condition) {
         WeatherCondition.CLEAR_DAY -> Icons.Rounded.WbSunny
         WeatherCondition.CLEAR_NIGHT -> Icons.Rounded.NightsStay
         WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY -> Icons.Rounded.Cloud
@@ -565,74 +607,153 @@ private fun WeatherCard(
         WeatherCondition.SNOW -> Icons.Rounded.AcUnit
         WeatherCondition.STORM -> Icons.Rounded.Thunderstorm
     }
+}
 
-    GlassCard(modifier = modifier) {
+@Composable
+private fun WeatherCard(
+    weather: WeatherState,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onRefresh)
+    ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             val h = maxHeight.value
-            val cityFont = (h * 0.135f).coerceIn(11f, 16f).sp
-            val tempFont = (h * 0.34f).coerceIn(24f, 46f).sp
-            val labelFont = (h * 0.135f).coerceIn(11f, 16f).sp
-            val iconSize = (h * 0.44f).coerceIn(32f, 56f).dp
+            val showHourly = weather.hourly.isNotEmpty() && h >= 112f
+            val cityFont = (h * 0.105f).coerceIn(10.5f, 15f).sp
+            val tempFont = (h * 0.27f).coerceIn(22f, 44f).sp
+            val labelFont = (h * 0.105f).coerceIn(10.5f, 15f).sp
+            val iconSize = (h * 0.34f).coerceIn(28f, 52f).dp
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = weather.cityName,
-                        color = TextSecondary,
-                        fontSize = cityFont,
-                        lineHeight = cityFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = weather.temperatureC?.let { "$it°C" } ?: "--°C",
-                        color = TextPrimary,
-                        fontSize = tempFont,
-                        lineHeight = tempFont,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = weather.conditionLabel,
-                        color = AccentSky,
-                        fontSize = labelFont,
-                        lineHeight = labelFont,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = weather.cityName,
+                            color = TextSecondary,
+                            fontSize = cityFont,
+                            lineHeight = cityFont,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = weather.temperatureC?.let { "$it°C" } ?: "--°C",
+                                color = TextPrimary,
+                                fontSize = tempFont,
+                                lineHeight = tempFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            weather.feelsLikeC?.let { feels ->
+                                Text(
+                                    text = "Feels ${feels}°",
+                                    color = TextSecondary,
+                                    fontSize = (cityFont.value * 0.92f).sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(bottom = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = weather.conditionLabel,
+                            color = AccentSky,
+                            fontSize = labelFont,
+                            lineHeight = labelFont,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Icon(
+                        imageVector = weatherIconFor(weather.condition),
+                        contentDescription = weather.conditionLabel,
+                        tint = AccentCyan,
+                        modifier = Modifier.size(iconSize)
                     )
                 }
 
-                Icon(
-                    imageVector = weatherIcon,
-                    contentDescription = weather.conditionLabel,
-                    tint = AccentCyan,
-                    modifier = Modifier.size(iconSize)
-                )
+                if (showHourly) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        weather.hourly.take(3).forEach { item ->
+                            MiniForecastPill(item = item)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
+private fun MiniForecastPill(item: HourlyForecastItem) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = item.timeLabel,
+            color = TextSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Icon(
+            imageVector = weatherIconFor(item.condition),
+            contentDescription = null,
+            tint = AccentSky,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = "${item.temperatureC}°",
+            color = TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
 private fun WorkoutTimerCard(
     timer: TimerState,
+    focusMode: Boolean,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onSelectPresetMinutes: (Int) -> Unit,
@@ -658,47 +779,47 @@ private fun WorkoutTimerCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Single-row presets: 15, 30, 45, 60, OPEN (∞), Custom (+)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(15, 30, 45, 60).forEach { min ->
-                    val selected = !timer.isStopwatch && timer.targetMinutes == min
+            AnimatedVisibility(visible = !focusMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(15, 30, 45, 60).forEach { min ->
+                        val selected = !timer.isStopwatch && timer.targetMinutes == min
+                        PresetChip(
+                            label = "$min",
+                            selected = selected,
+                            onClick = { onSelectPresetMinutes(min) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     PresetChip(
-                        label = "$min",
-                        selected = selected,
-                        onClick = { onSelectPresetMinutes(min) },
+                        label = "∞",
+                        selected = timer.isStopwatch,
+                        onClick = onSelectStopwatch,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PresetChip(
+                        label = if (isCustomPreset) "${timer.targetMinutes}*" else "+",
+                        selected = isCustomPreset,
+                        onClick = onOpenCustomTimer,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                PresetChip(
-                    label = "∞",
-                    selected = timer.isStopwatch,
-                    onClick = onSelectStopwatch,
-                    modifier = Modifier.weight(1f)
-                )
-                PresetChip(
-                    label = if (isCustomPreset) "${timer.targetMinutes}*" else "+",
-                    selected = isCustomPreset,
-                    onClick = onOpenCustomTimer,
-                    modifier = Modifier.weight(1f)
-                )
             }
 
-            // Responsive Circular Ring (scales to fit any landscape height without clipping)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                val ringSize = minOf(maxWidth, maxHeight) * 0.94f
+                val ringSize = minOf(maxWidth, maxHeight) * if (focusMode) 0.96f else 0.94f
                 val strokeDp = (ringSize.value * 0.068f).coerceIn(7f, 14f).dp
-                val targetFont = (ringSize.value * 0.165f).coerceIn(16f, 32f).sp
+                val targetFont = (ringSize.value * 0.165f).coerceIn(16f, 34f).sp
                 val subFont = (ringSize.value * 0.072f).coerceIn(8.5f, 13f).sp
-                val elapsedFont = (ringSize.value * 0.132f).coerceIn(13f, 26f).sp
+                val elapsedFont = (ringSize.value * 0.132f).coerceIn(13f, 28f).sp
 
                 Box(
                     modifier = Modifier
@@ -761,12 +882,14 @@ private fun WorkoutTimerCard(
                                 maxLines = 1,
                                 softWrap = false
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Custom Timer",
-                                tint = TextSecondary.copy(alpha = 0.7f),
-                                modifier = Modifier.size((ringSize.value * 0.085f).coerceIn(10f, 16f).dp)
-                            )
+                            if (!focusMode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Custom Timer",
+                                    tint = TextSecondary.copy(alpha = 0.7f),
+                                    modifier = Modifier.size((ringSize.value * 0.085f).coerceIn(10f, 16f).dp)
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -798,51 +921,52 @@ private fun WorkoutTimerCard(
                 }
             }
 
-            // Start/Pause & Reset row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onToggleTimer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentCyan,
-                        contentColor = Color(0xFF041316)
-                    )
+            AnimatedVisibility(visible = !focusMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (timer.isRunning) "PAUSE" else "START",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                    Button(
+                        onClick = onToggleTimer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentCyan,
+                            contentColor = Color(0xFF041316)
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (timer.isRunning) "PAUSE" else "START",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
 
-                OutlinedButton(
-                    onClick = onResetTimer,
-                    modifier = Modifier.height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, GlassBorder),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Reset",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    OutlinedButton(
+                        onClick = onResetTimer,
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, GlassBorder),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Reset",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -975,200 +1099,308 @@ private fun CustomTimerDialog(
 private fun NowPlayingCard(
     media: MediaUiState,
     accentColor: Color,
+    focusMode: Boolean,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onLaunchMediaApp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     GlassCard(
         modifier = modifier,
-        borderColor = if (media.hasActiveSession) accentColor.copy(alpha = 0.35f) else GlassBorder
+        borderColor = if (media.hasActiveSession) accentColor.copy(alpha = 0.4f) else GlassBorder
     ) {
-        if (!media.hasActiveSession) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val h = maxHeight.value
-                val boxSize = (h * 0.28f).coerceIn(52f, 84f).dp
-                val titleSize = (h * 0.08f).coerceIn(15f, 22f).sp
-                val subSize = (h * 0.052f).coerceIn(11f, 14f).sp
-
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White.copy(alpha = 0.06f),
-                        border = BorderStroke(1.dp, GlassBorder),
-                        modifier = Modifier.size(boxSize)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = AccentCyan,
-                                modifier = Modifier.size(boxSize * 0.48f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "NO ACTIVE AUDIO",
-                        color = TextPrimary,
-                        fontSize = titleSize,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        maxLines = 1
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Soft blurred album-art full-bleed backdrop
+            if (media.hasActiveSession && (media.artBitmap != null || !media.artUri.isNullOrBlank())) {
+                if (media.artBitmap != null) {
+                    Image(
+                        bitmap = media.artBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(26.dp)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Play Spotify, YouTube Music, or any player on your phone.",
-                        color = TextSecondary,
-                        fontSize = subSize,
-                        textAlign = TextAlign.Center
+                } else {
+                    AsyncImage(
+                        model = media.artUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(26.dp)
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xB8080B12),
+                                    Color(0xD9080B12)
+                                )
+                            )
+                        )
+                )
             }
-        } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-            ) {
-                val h = maxHeight.value
-                val artSize = (h * 0.42f).coerceIn(68f, 118f).dp
-                val titleSize = (h * 0.095f).coerceIn(16f, 26f).sp
-                val artistSize = (h * 0.065f).coerceIn(12f, 17f).sp
-                val playBtnSize = (h * 0.24f).coerceIn(44f, 66f).dp
-                val sideBtnSize = (h * 0.20f).coerceIn(38f, 54f).dp
 
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
+            if (!media.hasActiveSession) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    val h = maxHeight.value
+                    val boxSize = (h * 0.25f).coerceIn(48f, 78f).dp
+                    val titleSize = (h * 0.078f).coerceIn(15f, 21f).sp
+                    val subSize = (h * 0.05f).coerceIn(11f, 13.5f).sp
+
+                    Column(
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AlbumArtBox(
-                            media = media,
-                            size = artSize
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = media.title,
-                                color = TextPrimary,
-                                fontSize = titleSize,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee()
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = media.artist,
-                                color = TextSecondary,
-                                fontSize = artistSize,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            AnimatedWaveformEqualizer(
-                                isPlaying = media.isPlaying,
-                                barColor = accentColor,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height((h * 0.11f).coerceIn(16f, 28f).dp)
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val progress = if (media.durationMs > 0L) {
-                            (media.positionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else 0f
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = AccentCyan,
-                            trackColor = Color.White.copy(alpha = 0.14f)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = formatMs(media.positionMs),
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = formatMs(media.durationMs),
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = onSkipPrevious,
-                            modifier = Modifier.size(sideBtnSize)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = "Previous",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(sideBtnSize * 0.68f)
-                            )
-                        }
-
                         Surface(
-                            modifier = Modifier
-                                .size(playBtnSize)
-                                .clip(CircleShape)
-                                .clickable(onClick = onPlayPause),
-                            shape = CircleShape,
-                            color = AccentCyan
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White.copy(alpha = 0.06f),
+                            border = BorderStroke(1.dp, GlassBorder),
+                            modifier = Modifier.size(boxSize)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (media.isPlaying) "Pause" else "Play",
-                                    tint = Color(0xFF041316),
-                                    modifier = Modifier.size(playBtnSize * 0.58f)
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = AccentCyan,
+                                    modifier = Modifier.size(boxSize * 0.48f)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "NO ACTIVE AUDIO",
+                            color = TextPrimary,
+                            fontSize = titleSize,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Start a player to sync track info and controls.",
+                            color = TextSecondary,
+                            fontSize = subSize,
+                            textAlign = TextAlign.Center
+                        )
+                        if (!focusMode) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onLaunchMediaApp("com.spotify.music") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("Spotify", color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onLaunchMediaApp("com.google.android.apps.youtube.music") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, AccentSky.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("YT Music", color = AccentSky, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                var isDragging by remember { mutableStateOf(false) }
+                var dragFraction by remember { mutableFloatStateOf(0f) }
+
+                val serverFraction = if (media.durationMs > 0L) {
+                    (media.positionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+                val sliderValue = if (isDragging) dragFraction else serverFraction
+                val displayPositionMs = if (isDragging && media.durationMs > 0L) {
+                    (dragFraction * media.durationMs).toLong()
+                } else media.positionMs
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp)
+                ) {
+                    val h = maxHeight.value
+                    val artSize = (h * 0.40f).coerceIn(64f, 114f).dp
+                    val titleSize = (h * 0.09f).coerceIn(15f, 25f).sp
+                    val artistSize = (h * 0.062f).coerceIn(12f, 17f).sp
+                    val playBtnSize = (h * 0.22f).coerceIn(42f, 62f).dp
+                    val sideBtnSize = (h * 0.19f).coerceIn(36f, 52f).dp
+
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AlbumArtBox(
+                                media = media,
+                                size = artSize
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                if (media.sourceApp.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = accentColor.copy(alpha = 0.20f),
+                                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f))
+                                    ) {
+                                        Text(
+                                            text = media.sourceApp,
+                                            color = TextPrimary,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+                                Text(
+                                    text = media.title,
+                                    color = TextPrimary,
+                                    fontSize = titleSize,
+                                    lineHeight = titleSize,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = media.artist,
+                                    color = TextSecondary,
+                                    fontSize = artistSize,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                AnimatedWaveformEqualizer(
+                                    isPlaying = media.isPlaying,
+                                    barColor = accentColor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((h * 0.10f).coerceIn(14f, 24f).dp)
                                 )
                             }
                         }
 
-                        IconButton(
-                            onClick = onSkipNext,
-                            modifier = Modifier.size(sideBtnSize)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Next",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(sideBtnSize * 0.68f)
+                        // Interactive seek bar + timestamps
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Slider(
+                                value = sliderValue,
+                                onValueChange = { value ->
+                                    isDragging = true
+                                    dragFraction = value
+                                },
+                                onValueChangeFinished = {
+                                    if (media.durationMs > 0L) {
+                                        onSeekTo((dragFraction * media.durationMs).toLong())
+                                    }
+                                    isDragging = false
+                                },
+                                enabled = media.durationMs > 0L,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = AccentCyan,
+                                    activeTrackColor = AccentCyan,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(22.dp)
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = formatMs(displayPositionMs),
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = formatMs(media.durationMs),
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = !focusMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = onSkipPrevious,
+                                    modifier = Modifier.size(sideBtnSize)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipPrevious,
+                                        contentDescription = "Previous",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(sideBtnSize * 0.68f)
+                                    )
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .size(playBtnSize)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onPlayPause),
+                                    shape = CircleShape,
+                                    color = AccentCyan
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = if (media.isPlaying) "Pause" else "Play",
+                                            tint = Color(0xFF041316),
+                                            modifier = Modifier.size(playBtnSize * 0.58f)
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = onSkipNext,
+                                    modifier = Modifier.size(sideBtnSize)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = "Next",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(sideBtnSize * 0.68f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
