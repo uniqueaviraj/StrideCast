@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
+import com.stridecast.app.model.HourlyForecastItem
 import com.stridecast.app.model.WeatherCondition
 import com.stridecast.app.model.WeatherState
 import kotlinx.coroutines.Dispatchers
@@ -36,22 +37,58 @@ class WeatherRepository(private val context: Context) {
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${targetPoint.latitude}" +
                 "&longitude=${targetPoint.longitude}" +
-                "&current=temperature_2m,weather_code,is_day" +
+                "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
+                "&hourly=temperature_2m,weather_code,is_day" +
+                "&forecast_hours=5" +
                 "&timezone=auto"
 
             val body = httpGet(url)
             val json = JSONObject(body)
             val current = json.getJSONObject("current")
             val tempC = current.getDouble("temperature_2m").roundToInt()
+            val feelsLikeC = if (current.has("apparent_temperature")) {
+                current.getDouble("apparent_temperature").roundToInt()
+            } else null
             val code = current.getInt("weather_code")
             val isDay = current.optInt("is_day", 1) == 1
             val (condition, label) = mapWmoCode(code, isDay)
 
+            val hourlyList = mutableListOf<HourlyForecastItem>()
+            val hourlyObj = json.optJSONObject("hourly")
+            if (hourlyObj != null) {
+                val times = hourlyObj.optJSONArray("time")
+                val temps = hourlyObj.optJSONArray("temperature_2m")
+                val codes = hourlyObj.optJSONArray("weather_code")
+                val days = hourlyObj.optJSONArray("is_day")
+                if (times != null && temps != null && codes != null) {
+                    val startIdx = if (times.length() > 3) 1 else 0
+                    val endIdx = minOf(times.length(), startIdx + 3)
+                    for (i in startIdx until endIdx) {
+                        val rawTime = times.optString(i, "")
+                        val hh = rawTime.substringAfter("T", rawTime).take(2).ifBlank { "--" }
+                        val itemTemp = temps.optDouble(i, Double.NaN)
+                        val itemCode = codes.optInt(i, 3)
+                        val itemIsDay = days?.optInt(i, 1) == 1
+                        if (!itemTemp.isNaN()) {
+                            hourlyList.add(
+                                HourlyForecastItem(
+                                    timeLabel = "${hh}h",
+                                    temperatureC = itemTemp.roundToInt(),
+                                    condition = mapWmoCode(itemCode, itemIsDay).first
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
             WeatherState(
                 cityName = targetPoint.displayName,
                 temperatureC = tempC,
+                feelsLikeC = feelsLikeC,
                 conditionLabel = label,
                 condition = condition,
+                hourly = hourlyList,
                 isLoading = false,
                 error = null
             )
@@ -59,8 +96,10 @@ class WeatherRepository(private val context: Context) {
             WeatherState(
                 cityName = manualCity.ifBlank { DEFAULT_CITY_NAME },
                 temperatureC = null,
+                feelsLikeC = null,
                 conditionLabel = "Offline",
                 condition = WeatherCondition.CLOUDY,
+                hourly = emptyList(),
                 isLoading = false,
                 error = e.message ?: "Weather unavailable"
             )
