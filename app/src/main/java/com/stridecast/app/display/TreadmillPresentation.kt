@@ -73,7 +73,13 @@ class TreadmillPresentation(
                         onSelectStopwatch = viewModel::selectStopwatchMode,
                         onPlayPause = viewModel::playPauseMedia,
                         onSkipNext = viewModel::skipNextMedia,
-                        onSkipPrevious = viewModel::skipPreviousMedia
+                        onSkipPrevious = viewModel::skipPreviousMedia,
+                        onSeekTo = viewModel::seekMediaTo,
+                        onRefreshWeather = viewModel::refreshWeatherNow,
+                        onToggleFocusMode = {
+                            viewModel.setFocusModeEnabled(!uiState.settings.focusModeEnabled)
+                        },
+                        onLaunchMediaApp = {}
                     )
                 }
             }
@@ -100,4 +106,4 @@ class TreadmillPresentation(
         store.clear()
         super.dismiss()
     }
-    }
+}
