@@ -39,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,6 +68,7 @@ import com.stridecast.app.ui.theme.GlassBorder
 import com.stridecast.app.ui.theme.TextPrimary
 import com.stridecast.app.ui.theme.TextSecondary
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +94,10 @@ fun PhoneControllerScreen(
     onSetDefaultTimer: (Int, Boolean) -> Unit,
     onSetWeatherConfig: (String, Boolean) -> Unit,
     onSetDisplayMode: (DisplayMode) -> Unit,
-    onSetPixelShift: (Boolean) -> Unit
+    onSetPixelShift: (Boolean) -> Unit,
+    onSetFocusMode: (Boolean) -> Unit = {},
+    onSetOverscanMargin: (Int) -> Unit = {},
+    onSetDimmerPercent: (Int) -> Unit = {}
 ) {
     var showSettingsSheet by remember { mutableStateOf(false) }
 
@@ -419,7 +425,10 @@ fun PhoneControllerScreen(
             onSetDefaultTimer = onSetDefaultTimer,
             onSetWeatherConfig = onSetWeatherConfig,
             onSetDisplayMode = onSetDisplayMode,
-            onSetPixelShift = onSetPixelShift
+            onSetPixelShift = onSetPixelShift,
+            onSetFocusMode = onSetFocusMode,
+            onSetOverscanMargin = onSetOverscanMargin,
+            onSetDimmerPercent = onSetDimmerPercent
         )
     }
 }
@@ -480,7 +489,10 @@ private fun SettingsBottomSheet(
     onSetDefaultTimer: (Int, Boolean) -> Unit,
     onSetWeatherConfig: (String, Boolean) -> Unit,
     onSetDisplayMode: (DisplayMode) -> Unit,
-    onSetPixelShift: (Boolean) -> Unit
+    onSetPixelShift: (Boolean) -> Unit,
+    onSetFocusMode: (Boolean) -> Unit,
+    onSetOverscanMargin: (Int) -> Unit,
+    onSetDimmerPercent: (Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var cityInput by remember(state.settings.weatherCityOverride) {
@@ -523,6 +535,12 @@ private fun SettingsBottomSheet(
             )
 
             SettingSwitchRow(
+                label = "Minimalist Focus Mode (Hide Buttons on HUD)",
+                checked = state.settings.focusModeEnabled,
+                onCheckedChange = onSetFocusMode
+            )
+
+            SettingSwitchRow(
                 label = "Subtle Slow Pixel-Shift (Burn-In Protection)",
                 checked = state.settings.pixelShiftEnabled,
                 onCheckedChange = onSetPixelShift
@@ -535,6 +553,40 @@ private fun SettingsBottomSheet(
                     onSetDisplayMode(if (usePresentation) DisplayMode.PRESENTATION else DisplayMode.MIRROR)
                 }
             )
+
+            // TV Overscan / Margin Slider
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("TV Overscan Margin", color = TextPrimary, fontSize = 14.sp)
+                    Text("${state.settings.overscanMarginDp} dp", color = AccentCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = state.settings.overscanMarginDp.toFloat(),
+                    onValueChange = { onSetOverscanMargin(it.roundToInt()) },
+                    valueRange = 0f..48f,
+                    colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan)
+                )
+            }
+
+            // Night Workout Brightness Dimmer Slider
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("In-HUD Brightness Dimmer", color = TextPrimary, fontSize = 14.sp)
+                    Text("${state.settings.dimmerPercent}%", color = AccentCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = state.settings.dimmerPercent.toFloat(),
+                    onValueChange = { onSetDimmerPercent(it.roundToInt()) },
+                    valueRange = 0f..70f,
+                    colors = SliderDefaults.colors(thumbColor = AccentSky, activeTrackColor = AccentSky)
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
